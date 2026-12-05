@@ -53,3 +53,55 @@ def obter_llm_estruturado_padrao():
 
     settings = carregar_configuracoes()
     return criar_llm_estruturado(settings)
+
+
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_anthropic import ChatAnthropic
+from langchain_openai import ChatOpenAI
+
+from feedbackai.config import ProviderType, DEFAULT_MODELS, settings
+
+
+def obter_llm_estruturado_padrao(
+    provider: ProviderType | None = None,
+    model: str | None = None,
+    temperature: float | None = None,
+) -> BaseChatModel:
+    """Instancia o cliente LangChain correspondente ao provedor escolhido."""
+    selected_provider = provider or settings.llm_provider
+    selected_model = model or (
+        settings.llm_model
+        if provider is None and settings.llm_model
+        else DEFAULT_MODELS[selected_provider]
+    )
+    temp = temperature if temperature is not None else settings.llm_temperature
+
+    if selected_provider == "gemini":
+        if not settings.google_api_key:
+            raise ValueError("GOOGLE_API_KEY não configurada no ambiente.")
+        return ChatGoogleGenerativeAI(
+            model=selected_model,
+            google_api_key=settings.google_api_key,
+            temperature=temp,
+        )
+
+    if selected_provider == "openai":
+        if not settings.openai_api_key:
+            raise ValueError("OPENAI_API_KEY não configurada no ambiente.")
+        return ChatOpenAI(
+            model=selected_model,
+            api_key=settings.openai_api_key,
+            temperature=temp,
+        )
+
+    if selected_provider == "anthropic":
+        if not settings.anthropic_api_key:
+            raise ValueError("ANTHROPIC_API_KEY não configurada no ambiente.")
+        return ChatAnthropic(
+            model=selected_model,
+            api_key=settings.anthropic_api_key,
+            temperature=temp,
+        )
+
+    raise ValueError(f"Provedor de LLM não suportado: {selected_provider}")

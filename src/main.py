@@ -11,6 +11,7 @@ from ingestion.file_loader import (
 )
 from utils.validacao import ArquivosInconsistentesError
 
+
 logging.basicConfig(level=logging.INFO)
 
 
@@ -19,10 +20,10 @@ def main():
         settings = carregar_configuracoes()
         agente = AgenteCorrecao(settings)
 
-            """tem que arrumar um jeito pra o usuario colocar esse input"""
+        """tem que arrumar um jeito pra o usuario colocar esse input"""
         resultado = agente.avaliar(
-            caminho_gabarito=,
-            caminho_prova_aluno=,
+            caminho_gabarito= 'data/examples/historia_gabarito.txt',
+            caminho_prova_aluno='data/examples/historia_prova_aluno.txt',
         )
     except ConfiguracaoInvalidaError as exc:
         sys.exit(f"Erro de configuração: {exc}")

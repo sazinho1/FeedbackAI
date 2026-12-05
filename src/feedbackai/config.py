@@ -15,7 +15,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from dotenv import load_dotenv
-
+from typing import Literal
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 load_dotenv()
 
@@ -33,25 +34,39 @@ MIME_TYPES_SUPORTADOS: dict[str, str] = {
     ".txt": "text/plain",
 }
 
+ProviderType = Literal["gemini", "openai", "anthropic"]
 
-@dataclass(frozen=True)
-class Settings:
-    google_api_key: str
-    model_name: str = "gemini-3.5-flash"
-    temperature: float = 0.0
-    max_retries: int = 2
-    timeout_segundos: int = 60
+DEFAULT_MODELS: dict[ProviderType, str] = {
+    "gemini": "gemini-2.5-flash",
+    "openai": "gpt-4o",
+    "anthropic": "claude-sonnet-4-5",
+}
 
-    # Limite de tamanho por arquivo enviado (evita estourar payload/custo por acidente).
-    tamanho_max_arquivo_mb: int = 20
+class Settings(BaseSettings):
+    # Chaves de API (opcionais na inicialização para permitir usar só um provedor)
+    google_api_key: str | None = None
+    openai_api_key: str | None = None
+    anthropic_api_key: str | None = None
 
-    extensoes_suportadas: tuple[str, ...] = field(
-        default_factory=lambda: tuple(MIME_TYPES_SUPORTADOS.keys())
+    # Configuração ativa
+    llm_provider: ProviderType = "gemini" -
+    llm_model: str | None = None
+    llm_temperature: float = 0.0
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
     )
 
     @property
-    def tamanho_max_arquivo_bytes(self) -> int:
-        return self.tamanho_max_arquivo_mb * 1024 * 1024
+    def resolved_model(self) -> str:
+        """Retorna o modelo explícito ou o padrão do provedor selecionado."""
+        return self.llm_model or DEFAULT_MODELS[self.llm_provider]
+
+
+
+settings = Settings()
 
 
 def carregar_configuracoes() -> Settings:
