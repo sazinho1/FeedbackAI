@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "AGENTE CORRETOR DE PROVAS"
 readme = "README.md"
 authors = [
-    { name = "Gabriel Sá", email = "gabrielsns2016@gmail.com" }
+    { name = "Gabriel Sá", email = "dev.gabrielnogueira@gmail.com" }
 ]
 requires-python = ">=3.13"
 dependencies = [
