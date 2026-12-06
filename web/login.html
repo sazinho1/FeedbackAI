@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Entrar · FeedbackAÍ</title>
+
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js" defer></script>
+
+    <!-- Ícones -->
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body data-page="login" class="auth-body">
+
+    <main class="auth-page">
+
+        <div class="auth-card">
+
+            <a class="logo auth-logo" href="index.html">
+                <div class="logo-icon">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                </div>
+                <span>Feedback<span class="logo-highlight">AÍ</span></span>
+            </a>
+
+            <h1>Sua conta</h1>
+            <p class="auth-sub">Entre para guardar cada correção e consultá-las depois.</p>
+
+            <div class="auth-tabs" role="tablist" aria-label="Acesso">
+                <button type="button" role="tab" id="aba-entrar" data-tab="entrar"
+                        aria-selected="true" aria-controls="painel-entrar">Entrar</button>
+                <button type="button" role="tab" id="aba-criar" data-tab="criar"
+                        aria-selected="false" tabindex="-1" aria-controls="painel-criar">Criar conta</button>
+            </div>
+
+            <section id="painel-entrar" role="tabpanel" aria-labelledby="aba-entrar" data-panel="entrar">
+                <form class="auth-form" data-form="entrar" novalidate>
+                    <div class="field">
+                        <label for="entrar-email">E-mail</label>
+                        <input id="entrar-email" name="email" type="email" autocomplete="email" required>
+                    </div>
+                    <div class="field">
+                        <label for="entrar-senha">Senha</label>
+                        <div class="password-wrap">
+                            <input id="entrar-senha" name="senha" type="password" autocomplete="current-password" required>
+                            <button type="button" data-toggle-password aria-pressed="false">Mostrar</button>
+                        </div>
+                    </div>
+                    <p class="form-error" role="alert" hidden></p>
+                    <button type="submit" class="start-button auth-submit">Entrar</button>
+                </form>
+            </section>
+
+            <section id="painel-criar" role="tabpanel" aria-labelledby="aba-criar" data-panel="criar" hidden>
+                <form class="auth-form" data-form="criar" novalidate>
+                    <div class="field">
+                        <label for="criar-nome">Nome</label>
+                        <input id="criar-nome" name="nome" type="text" autocomplete="name" required>
+                    </div>
+                    <div class="field">
+                        <label for="criar-email">E-mail</label>
+                        <input id="criar-email" name="email" type="email" autocomplete="email" required>
+                    </div>
+                    <div class="field">
+                        <label for="criar-senha">Senha</label>
+                        <div class="password-wrap">
+                            <input id="criar-senha" name="senha" type="password" autocomplete="new-password"
+                                   minlength="8" required aria-describedby="criar-senha-dica">
+                            <button type="button" data-toggle-password aria-pressed="false">Mostrar</button>
+                        </div>
+                        <span class="field-hint" id="criar-senha-dica">Mínimo de 8 caracteres.</span>
+                    </div>
+                    <p class="form-error" role="alert" hidden></p>
+                    <button type="submit" class="start-button auth-submit">Criar conta</button>
+                </form>
+            </section>
+
+            <a class="auth-skip" href="index.html">Continuar sem entrar</a>
+
+        </div>
+
+    </main>
+
+</body>
+</html>

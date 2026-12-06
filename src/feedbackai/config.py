@@ -68,9 +68,12 @@ def carregar_configuracoes() -> Settings:
             "Defina essa variável no arquivo .env antes de rodar o agente."
         )
 
-    model_name = os.getenv("FEEDBACKAI_MODEL", "gemini-3.5-flash")
+    # `or` (e não o default do getenv): um .env copiado do .env.example com a
+    # variável presente porém vazia (FEEDBACKAI_MODEL=) deve cair no padrão,
+    # em vez de virar modelo "" / temperatura "" e quebrar na primeira correção.
+    model_name = os.getenv("FEEDBACKAI_MODEL") or "gemini-3.5-flash"
 
-    temperature_raw = os.getenv("FEEDBACKAI_TEMPERATURE", "0.0")
+    temperature_raw = os.getenv("FEEDBACKAI_TEMPERATURE") or "0.0"
     try:
         temperature = float(temperature_raw)
     except ValueError as exc:
