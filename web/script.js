@@ -2,10 +2,12 @@
    FeedbackAÍ — script.js
    Liga o front à API (src/api/main.py) e cuida de todas as telas:
 
-     index.html      envio do gabarito + prova e início da correção
-     resultado.html  visualização da correção devolvida pelo agente
-     historico.html  correções antigas (exige login)
-     login.html      entrar / criar conta
+     index.html         envio do gabarito + prova e início da correção
+     resultado.html     visualização da correção devolvida pelo agente
+     historico.html     correções antigas (exige login)
+     configuracoes.html gerenciamento da chave da API do Gemini (BYOK)
+     ajuda.html         guia passo a passo para criar a chave do Gemini
+     login.html         entrar / criar conta
 
    Cada página declara qual é em <body data-page="...">.
    A API fica no mesmo endereço do site; para hospedar o front em outro lugar,
@@ -22,14 +24,20 @@
     ...(window.FEEDBACKAI_CONFIG || {}),
   };
 
-  const PAGINAS = { home: 'index.html', login: 'login.html', resultado: 'resultado.html', historico: 'historico.html' };
+  const PAGINAS = {
+    home: 'index.html',
+    login: 'login.html',
+    resultado: 'resultado.html',
+    historico: 'historico.html',
+    configuracoes: 'configuracoes.html',
+    ajuda: 'ajuda.html',
+  };
 
   /* ==========================================================================
      1. UTILITÁRIOS
      ========================================================================== */
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
   const erro = (mensagem, tipo = 'app', status) => Object.assign(new Error(mensagem), { tipo, status });
@@ -215,6 +223,15 @@
     remover: (id) => http(`/api/historico/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   };
 
+  const ChaveAPI = {
+    status: () => http('/api/configuracoes/chave'),
+    salvar: (api_key, testar_antes = true) =>
+      http('/api/configuracoes/chave', { method: 'POST', body: { api_key, testar_antes } }),
+    testar: (api_key = '') =>
+      http('/api/configuracoes/chave/testar', { method: 'POST', body: api_key ? { api_key } : {} }),
+    remover: () => http('/api/configuracoes/chave', { method: 'DELETE' }),
+  };
+
   function enviarCorrecao({ gabarito, prova, signal }) {
     const fd = new FormData();
     fd.append('gabarito', gabarito, gabarito.name);
@@ -249,6 +266,7 @@
       ? [
           h('p', {}, u.email),
           h('a', { href: PAGINAS.historico, role: 'menuitem' }, ic('fa-clock-rotate-left'), 'Histórico'),
+          h('a', { href: PAGINAS.configuracoes, role: 'menuitem' }, ic('fa-gear'), 'Configurações'),
           h('button', { type: 'button', role: 'menuitem', onclick: async () => { await Auth.sair(); location.href = PAGINAS.home; } }, ic('fa-right-from-bracket'), 'Sair'),
         ]
       : [
@@ -276,8 +294,14 @@
 
     // Menu enxuto do celular (o menu lateral some em telas pequenas).
     const atual = document.body.dataset.page;
+    const mapaPaginas = {
+      [PAGINAS.home]: 'home',
+      [PAGINAS.historico]: 'historico',
+      [PAGINAS.configuracoes]: 'configuracoes',
+      [PAGINAS.ajuda]: 'ajuda',
+    };
     $$('.mobile-nav a').forEach((a) => {
-      const aqui = (a.getAttribute('href') === PAGINAS.home && atual === 'home') || (a.getAttribute('href') === PAGINAS.historico && atual === 'historico');
+      const aqui = mapaPaginas[a.getAttribute('href')] === atual;
       if (aqui) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
 
@@ -383,7 +407,43 @@
     return { input, zona, mostrarErro };
   }
 
+  async function pintarBannerChaveHome() {
+    const alvo = $('#banner-chave');
+    if (!alvo) return;
+    const u = Sessao.usuario();
+
+    if (!u) {
+      alvo.hidden = false;
+      alvo.replaceChildren(h('div', { class: 'notice notice-warn', role: 'note' },
+        h('p', {}, ic('fa-key'), ' Cada professor usa sua própria chave da API do Gemini. Entre na sua conta para configurar a sua.'),
+        h('div', { class: 'actions' },
+          h('a', { class: 'btn btn-ghost btn-sm', href: PAGINAS.ajuda }, 'Como criar chave'),
+          h('a', { class: 'btn btn-sm', href: urlLogin(PAGINAS.configuracoes) }, 'Entrar e configurar'))));
+      return;
+    }
+
+    try {
+      const st = await ChaveAPI.status();
+      alvo.hidden = false;
+      if (st.configurada) {
+        alvo.replaceChildren(h('div', { class: 'notice notice-ok', role: 'status' },
+          h('p', {}, ic('fa-circle-check'), ` Chave do Gemini ativa (${st.chave_mascarada}).`),
+          h('a', { class: 'btn btn-ghost btn-sm', href: PAGINAS.configuracoes }, 'Gerenciar chave')));
+      } else {
+        alvo.replaceChildren(h('div', { class: 'notice notice-warn', role: 'note' },
+          h('p', {}, ic('fa-triangle-exclamation'), ' Você ainda não cadastrou sua chave da API do Gemini.'),
+          h('div', { class: 'actions' },
+            h('a', { class: 'btn btn-ghost btn-sm', href: PAGINAS.ajuda }, 'Passo a passo'),
+            h('a', { class: 'btn btn-sm', href: PAGINAS.configuracoes }, 'Configurar chave'))));
+      }
+    } catch {
+      // Silencioso se o servidor estiver offline; o erro será exibido no envio.
+    }
+  }
+
   function iniciarHome() {
+    pintarBannerChaveHome();
+
     const campos = {
       gabarito: prepararCampo($('.upload-card[data-field="gabarito"]'), 'gabarito'),
       prova: prepararCampo($('.upload-card[data-field="prova"]'), 'prova'),
@@ -685,7 +745,183 @@
   }
 
   /* ==========================================================================
-     7. TELA: LOGIN
+     7. TELA: CONFIGURAÇÕES (BYOK — Chave da API do Gemini)
+     ========================================================================== */
+  async function iniciarConfiguracoes() {
+    const raiz = $('#configuracoes-raiz');
+    if (!Sessao.usuario()) { location.replace(urlLogin()); return; }
+
+    let estado = { configurada: false, chave_mascarada: null, atualizada_em: null, aviso: null };
+
+    const desenhar = () => {
+      raiz.replaceChildren();
+
+      const erroForm = h('p', { class: 'form-error', role: 'alert', hidden: true });
+      const feedbackTeste = h('div', { class: 'notice', role: 'status', hidden: true });
+      const inputChave = h('input', {
+        id: 'gemini-api-key',
+        name: 'api_key',
+        type: 'password',
+        placeholder: estado.configurada ? 'Cole uma nova chave para substituir a atual' : 'Cole aqui sua chave da API do Gemini',
+        autocomplete: 'off',
+        spellcheck: 'false',
+        required: true,
+      });
+      const btnMostrar = h('button', {
+        type: 'button',
+        'aria-pressed': 'false',
+        onclick: () => {
+          const ver = inputChave.type === 'password';
+          inputChave.type = ver ? 'text' : 'password';
+          btnMostrar.textContent = ver ? 'Ocultar' : 'Mostrar';
+          btnMostrar.setAttribute('aria-pressed', String(ver));
+        },
+      }, 'Mostrar');
+
+      const checkValidar = h('input', { type: 'checkbox', id: 'validar-antes', checked: true });
+      const btnSalvar = h('button', { type: 'submit', class: 'btn' }, ic('fa-floppy-disk'), estado.configurada ? 'Atualizar chave' : 'Salvar chave');
+      const btnTestarDigitada = h('button', {
+        type: 'button',
+        class: 'btn btn-ghost',
+        onclick: async () => {
+          const val = inputChave.value.trim();
+          erroForm.hidden = true;
+          feedbackTeste.hidden = true;
+          if (!val && !estado.configurada) {
+            erroForm.textContent = 'Cole uma chave da API do Gemini para testar.';
+            erroForm.hidden = false;
+            inputChave.focus();
+            return;
+          }
+          btnTestarDigitada.disabled = true;
+          const rotulo = btnTestarDigitada.textContent;
+          btnTestarDigitada.textContent = 'Testando…';
+          try {
+            const res = await ChaveAPI.testar(val);
+            feedbackTeste.className = 'notice notice-ok';
+            feedbackTeste.replaceChildren(h('p', {}, ic('fa-circle-check'), ` ${res.mensagem}`));
+            feedbackTeste.hidden = false;
+          } catch (e) {
+            if (e.tipo === 'auth') { location.replace(urlLogin()); return; }
+            erroForm.textContent = e.message;
+            erroForm.hidden = false;
+          } finally {
+            btnTestarDigitada.disabled = false;
+            btnTestarDigitada.textContent = rotulo;
+          }
+        },
+      }, ic('fa-vial'), 'Testar conexão');
+
+      const form = h('form', {
+        class: 'key-form',
+        onsubmit: async (e) => {
+          e.preventDefault();
+          const val = inputChave.value.trim();
+          erroForm.hidden = true;
+          feedbackTeste.hidden = true;
+          if (!val) {
+            erroForm.textContent = 'Cole a chave da API do Gemini antes de salvar.';
+            erroForm.hidden = false;
+            inputChave.focus();
+            return;
+          }
+          btnSalvar.disabled = true;
+          btnTestarDigitada.disabled = true;
+          const textoOriginal = btnSalvar.textContent;
+          btnSalvar.textContent = checkValidar.checked ? 'Validando e salvando…' : 'Salvando…';
+          try {
+            estado = await ChaveAPI.salvar(val, checkValidar.checked);
+            toast('Chave do Gemini salva com segurança!');
+            desenhar();
+          } catch (err) {
+            if (err.tipo === 'auth') { location.replace(urlLogin()); return; }
+            erroForm.textContent = err.message;
+            erroForm.hidden = false;
+            btnSalvar.disabled = false;
+            btnTestarDigitada.disabled = false;
+            btnSalvar.textContent = textoOriginal;
+          }
+        },
+      },
+        h('div', { class: 'field' },
+          h('label', { for: 'gemini-api-key' }, estado.configurada ? 'Substituir chave da API do Gemini' : 'Chave da API do Gemini'),
+          h('div', { class: 'password-wrap' }, inputChave, btnMostrar),
+          h('span', { class: 'field-hint' }, 'Cole a chave gerada no Google AI Studio ou Google Cloud, sem espaços.')),
+        h('label', { class: 'checkbox-row', for: 'validar-antes' },
+          checkValidar,
+          h('span', {}, 'Validar a chave na API do Gemini antes de salvar')),
+        erroForm,
+        feedbackTeste,
+        h('div', { class: 'actions' }, btnSalvar, btnTestarDigitada));
+
+      // Card principal de configuração da chave
+      const cabecalhoCard = h('div', { class: 'key-card-header' },
+        h('div', { class: 'card-header', style: 'margin-bottom:0' },
+          h('div', { class: 'card-icon teacher' }, ic('fa-key')),
+          h('div', {},
+            h('h2', { style: 'margin-bottom:4px' }, 'Chave da API do Google Gemini'),
+            h('p', {}, 'Usada exclusivamente nas suas correções de provas e atividades'))),
+        estado.configurada
+          ? h('span', { class: 'badge correto' }, ic('fa-circle-check'), 'Chave ativa')
+          : h('span', { class: 'badge parcialmente_correto' }, ic('fa-circle-exclamation'), 'Não configurada'));
+
+      const resumoChaveAtual = estado.configurada
+        ? h('div', { class: 'saved-key-box' },
+            h('div', { class: 'saved-key-info' },
+              h('span', { class: 'field-hint' }, 'Chave armazenada (criptografada no servidor)'),
+              h('code', { class: 'masked-key' }, estado.chave_mascarada),
+              estado.atualizada_em ? h('span', { class: 'field-hint' }, `Atualizada em ${fmtData(estado.atualizada_em)}`) : null),
+            h('button', {
+              type: 'button',
+              class: 'btn btn-ghost btn-sm danger-outline',
+              onclick: async () => {
+                const ok = await confirmar({
+                  titulo: 'Remover chave do Gemini?',
+                  texto: 'Sua chave será apagada do servidor. Você precisará cadastrar outra chave antes de fazer novas correções.',
+                  rotuloOk: 'Remover chave',
+                });
+                if (!ok) return;
+                try {
+                  await ChaveAPI.remover();
+                  estado = { configurada: false, chave_mascarada: null, atualizada_em: null, aviso: null };
+                  toast('Chave removida da sua conta.');
+                  desenhar();
+                } catch (e) {
+                  if (e.tipo === 'auth') { location.replace(urlLogin()); return; }
+                  toast(e.message, 'erro');
+                }
+              },
+            }, ic('fa-trash-can'), 'Remover chave'))
+        : null;
+
+      const avisoRecadastro = estado.aviso
+        ? h('div', { class: 'notice notice-warn', role: 'alert' }, h('p', {}, ic('fa-triangle-exclamation'), ` ${estado.aviso}`))
+        : null;
+
+      raiz.append(
+        h('section', { class: 'card' }, cabecalhoCard, avisoRecadastro, resumoChaveAtual, form),
+        h('section', { class: 'card security-card' },
+          h('h2', {}, ic('fa-shield-halved'), ' Como protegemos sua chave'),
+          h('ul', { class: 'topic-list' },
+            h('li', {}, ic('fa-lock'), 'Criptografia autenticada no servidor antes de salvar no banco de dados.'),
+            h('li', {}, ic('fa-eye-slash'), 'Após o salvamento, a chave completa nunca retorna para o navegador.'),
+            h('li', {}, ic('fa-user-shield'), 'Uso isolado: cada correção utiliza apenas a chave vinculada à sua conta e à sua cota do Google AI Studio.'))));
+    };
+
+    try {
+      estado = await ChaveAPI.status();
+      desenhar();
+    } catch (e) {
+      if (e.tipo === 'auth') { location.replace(urlLogin()); return; }
+      raiz.replaceChildren(h('div', { class: 'empty-state' },
+        h('h2', {}, 'Não foi possível carregar as configurações'),
+        h('p', {}, e.message),
+        h('button', { type: 'button', class: 'btn', onclick: () => location.reload() }, 'Tentar de novo')));
+    }
+  }
+
+  /* ==========================================================================
+     8. TELA: LOGIN
      ========================================================================== */
   function iniciarLogin() {
     const destino = proximoSeguro();
@@ -734,14 +970,20 @@
   }
 
   /* ==========================================================================
-     8. INICIALIZAÇÃO
+     9. INICIALIZAÇÃO
      ========================================================================== */
   function iniciar() {
     const pagina = document.body.dataset.page;
     if (pagina !== 'login') montarEstrutura();
-    ({ home: iniciarHome, login: iniciarLogin, resultado: iniciarResultado, historico: iniciarHistorico })[pagina]?.();
+    ({
+      home: iniciarHome,
+      login: iniciarLogin,
+      resultado: iniciarResultado,
+      historico: iniciarHistorico,
+      configuracoes: iniciarConfiguracoes,
+    })[pagina]?.();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 
-  window.FeedbackAI = { CONFIG, Auth, Historico, Sessao }; // depuração no console
+  window.FeedbackAI = { CONFIG, Auth, Historico, ChaveAPI, Sessao }; // depuração no console
 })();

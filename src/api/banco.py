@@ -31,11 +31,13 @@ def _iso(dt: datetime) -> str:
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS usuarios (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    nome        TEXT NOT NULL,
-    email       TEXT NOT NULL UNIQUE,
-    senha_hash  TEXT NOT NULL,
-    criado_em   TEXT NOT NULL
+    id                       INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome                     TEXT NOT NULL,
+    email                    TEXT NOT NULL UNIQUE,
+    senha_hash               TEXT NOT NULL,
+    gemini_api_key_enc       TEXT DEFAULT NULL,
+    gemini_key_atualizada_em TEXT DEFAULT NULL,
+    criado_em                TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessoes (
     token_hash  TEXT PRIMARY KEY,
@@ -66,6 +68,16 @@ class Banco:
             Path(self.caminho).parent.mkdir(parents=True, exist_ok=True)
         with self._conn() as con:
             con.executescript(_SCHEMA)
+            self._migrar_colunas(con)
+
+    @staticmethod
+    def _migrar_colunas(con: sqlite3.Connection) -> None:
+        """Garante compatibilidade com bancos SQLite criados antes da feature BYOK."""
+        colunas = {row["name"] for row in con.execute("PRAGMA table_info(usuarios)").fetchall()}
+        if "gemini_api_key_enc" not in colunas:
+            con.execute("ALTER TABLE usuarios ADD COLUMN gemini_api_key_enc TEXT DEFAULT NULL")
+        if "gemini_key_atualizada_em" not in colunas:
+            con.execute("ALTER TABLE usuarios ADD COLUMN gemini_key_atualizada_em TEXT DEFAULT NULL")
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
@@ -99,6 +111,38 @@ class Banco:
         with self._conn() as con:
             row = con.execute("SELECT * FROM usuarios WHERE email = ?", (email,)).fetchone()
         return dict(row) if row else None
+
+    # --------------------------------------------------- chaves de API (BYOK)
+
+    def salvar_chave_api(self, user_id: int, chave_criptografada: str) -> str:
+        atualizada_em = _iso(_agora())
+        with self._conn() as con:
+            con.execute(
+                "UPDATE usuarios SET gemini_api_key_enc = ?, gemini_key_atualizada_em = ? WHERE id = ?",
+                (chave_criptografada, atualizada_em, user_id),
+            )
+        return atualizada_em
+
+    def obter_chave_api(self, user_id: int) -> dict[str, Any] | None:
+        with self._conn() as con:
+            row = con.execute(
+                "SELECT gemini_api_key_enc, gemini_key_atualizada_em FROM usuarios WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+        if not row or not row["gemini_api_key_enc"]:
+            return None
+        return {
+            "chave_enc": row["gemini_api_key_enc"],
+            "atualizada_em": row["gemini_key_atualizada_em"],
+        }
+
+    def remover_chave_api(self, user_id: int) -> bool:
+        with self._conn() as con:
+            cur = con.execute(
+                "UPDATE usuarios SET gemini_api_key_enc = NULL, gemini_key_atualizada_em = NULL WHERE id = ?",
+                (user_id,),
+            )
+            return cur.rowcount > 0
 
     # --------------------------------------------------------------- sessões
 

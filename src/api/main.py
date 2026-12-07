@@ -14,7 +14,7 @@ Esta camada é só "cola" HTTP: a regra de negócio continua no AgenteCorrecao
 from __future__ import annotations
 
 import logging
-import shutil
+import os
 import tempfile
 import threading
 from pathlib import Path
@@ -37,6 +37,7 @@ from ingestion.file_loader import (
     ArquivoNaoEncontradoError,
     ExtensaoNaoSuportadaError,
 )
+from llm.client import validar_chave_gemini
 from schemas.avaliacao import AvaliacaoQuestao
 from utils.validacao import ArquivosInconsistentesError, ResultadoInconsistenteError
 
@@ -51,6 +52,8 @@ _ERROS_DE_ENTRADA: dict[type[Exception], int] = {
     ArquivosInconsistentesError: 422,
 }
 
+_CHAVE_PLACEHOLDER = "BYOK_SEM_CHAVE_GLOBAL"
+
 
 # ---------------------------------------------------------------- dependências
 # Singletons preguiçosos + funções "obter_*" para que os testes possam
@@ -61,6 +64,7 @@ _trava = threading.Lock()
 _ajustes: AjustesApi | None = None
 _banco: Banco | None = None
 _agente = None
+_agente_sem_chave_padrao = False
 _limitador = seguranca.LimitadorLogin()
 
 
@@ -81,20 +85,30 @@ def obter_banco() -> Banco:
 
 
 def obter_agente():
-    """Cria o AgenteCorrecao na primeira correção (não ao subir o servidor)."""
-    global _agente
+    """Cria o AgenteCorrecao na primeira correção (permite subir sem GOOGLE_API_KEY global no modo BYOK)."""
+    global _agente, _agente_sem_chave_padrao
     with _trava:
         if _agente is None:
             from core.agente_correcao import AgenteCorrecao
             from feedbackai.config import carregar_configuracoes
 
             try:
-                _agente = AgenteCorrecao(carregar_configuracoes())
-            except ConfiguracaoInvalidaError as exc:
-                logger.error("Configuração inválida do agente: %s", exc)
-                raise HTTPException(
-                    503, "O serviço de correção não está configurado no servidor. Avise o administrador."
-                ) from exc
+                settings = carregar_configuracoes()
+            except ConfiguracaoInvalidaError:
+                # Servidor operando exclusivamente com chaves individuais dos professores
+                os.environ.setdefault("GOOGLE_API_KEY", _CHAVE_PLACEHOLDER)
+                try:
+                    settings = carregar_configuracoes()
+                    _agente_sem_chave_padrao = True
+                except ConfiguracaoInvalidaError as exc:
+                    logger.error("Configuração inválida do agente: %s", exc)
+                    raise HTTPException(
+                        503, "O serviço de correção não está configurado no servidor. Avise o administrador."
+                    ) from exc
+
+            if getattr(settings, "google_api_key", None) == _CHAVE_PLACEHOLDER:
+                _agente_sem_chave_padrao = True
+            _agente = AgenteCorrecao(settings)
         return _agente
 
 
@@ -128,6 +142,15 @@ class RegistroIn(BaseModel):
 class LoginIn(BaseModel):
     email: str = Field(max_length=254)
     senha: str = Field(min_length=1, max_length=seguranca.SENHA_MAX)
+
+
+class ChaveApiIn(BaseModel):
+    api_key: str = Field(min_length=10, max_length=256)
+    testar_antes: bool = True
+
+
+class TestarChaveApiIn(BaseModel):
+    api_key: str | None = Field(default=None, max_length=256)
 
 
 class ArquivosIn(BaseModel):
@@ -211,14 +234,118 @@ def entrar(
 
 
 @app.get("/api/auth/me")
-def quem_sou_eu(usuario: dict[str, Any] = Depends(usuario_logado)) -> dict[str, Any]:
-    return {"usuario": {"nome": usuario["nome"], "email": usuario["email"]}}
+def quem_sou_eu(
+    usuario: dict[str, Any] = Depends(usuario_logado),
+    banco: Banco = Depends(obter_banco),
+) -> dict[str, Any]:
+    tem_chave = banco.obter_chave_api(usuario["id"]) is not None
+    return {
+        "usuario": {
+            "nome": usuario["nome"],
+            "email": usuario["email"],
+            "tem_chave_api": tem_chave,
+        }
+    }
 
 
 @app.post("/api/auth/logout", status_code=204)
 def sair(token: str | None = Depends(_token_do_cabecalho), banco: Banco = Depends(obter_banco)) -> Response:
     if token:
         banco.encerrar_sessao(token)
+    return Response(status_code=204)
+
+
+# --------------------------------------------------------- configurações (BYOK)
+
+
+@app.get("/api/configuracoes/chave")
+def status_chave_api(
+    usuario: dict[str, Any] = Depends(usuario_logado),
+    banco: Banco = Depends(obter_banco),
+) -> dict[str, Any]:
+    registro = banco.obter_chave_api(usuario["id"])
+    if not registro:
+        return {"configurada": False, "chave_mascarada": None, "atualizada_em": None, "aviso": None}
+
+    try:
+        chave_plana = seguranca.descriptografar_chave(registro["chave_enc"])
+    except ValueError:
+        return {
+            "configurada": False,
+            "chave_mascarada": None,
+            "atualizada_em": registro["atualizada_em"],
+            "aviso": "A chave salva anteriormente não pôde ser lida após uma atualização do servidor. Cadastre-a novamente.",
+        }
+
+    return {
+        "configurada": True,
+        "chave_mascarada": seguranca.mascarar_chave(chave_plana),
+        "atualizada_em": registro["atualizada_em"],
+        "aviso": None,
+    }
+
+
+@app.post("/api/configuracoes/chave")
+def salvar_chave_api(
+    dados: ChaveApiIn,
+    usuario: dict[str, Any] = Depends(usuario_logado),
+    banco: Banco = Depends(obter_banco),
+    agente=Depends(obter_agente),
+) -> dict[str, Any]:
+    chave = dados.api_key.strip()
+    if not seguranca.formato_chave_gemini_valido(chave):
+        raise HTTPException(
+            422,
+            "Formato de chave inválido. As chaves do Google Gemini começam com 'AIza' e não contêm espaços.",
+        )
+
+    if dados.testar_antes:
+        ok, mensagem = validar_chave_gemini(chave, model_name=agente.settings.model_name)
+        if not ok:
+            raise HTTPException(422, mensagem)
+
+    cifrada = seguranca.criptografar_chave(chave)
+    atualizada_em = banco.salvar_chave_api(usuario["id"], cifrada)
+    return {
+        "configurada": True,
+        "chave_mascarada": seguranca.mascarar_chave(chave),
+        "atualizada_em": atualizada_em,
+        "aviso": None,
+    }
+
+
+@app.post("/api/configuracoes/chave/testar")
+def testar_chave_api(
+    dados: TestarChaveApiIn,
+    usuario: dict[str, Any] = Depends(usuario_logado),
+    banco: Banco = Depends(obter_banco),
+    agente=Depends(obter_agente),
+) -> dict[str, Any]:
+    chave = (dados.api_key or "").strip()
+    if chave:
+        if not seguranca.formato_chave_gemini_valido(chave):
+            raise HTTPException(422, "Formato de chave inválido. As chaves do Google Gemini começam com 'AIza'.")
+    else:
+        registro = banco.obter_chave_api(usuario["id"])
+        if not registro:
+            raise HTTPException(404, "Nenhuma chave cadastrada para testar. Cole sua chave primeiro.")
+        try:
+            chave = seguranca.descriptografar_chave(registro["chave_enc"])
+        except ValueError as exc:
+            raise HTTPException(422, "Não foi possível decifrar a chave salva. Cadastre-a novamente.") from exc
+
+    ok, mensagem = validar_chave_gemini(chave, model_name=agente.settings.model_name)
+    if not ok:
+        raise HTTPException(422, mensagem)
+    return {"valida": True, "mensagem": mensagem}
+
+
+@app.delete("/api/configuracoes/chave", status_code=204)
+def remover_chave_api(
+    usuario: dict[str, Any] = Depends(usuario_logado),
+    banco: Banco = Depends(obter_banco),
+) -> Response:
+    banco.remover_chave_api(usuario["id"])
     return Response(status_code=204)
 
 
@@ -238,6 +365,36 @@ def _gravar_upload(upload: UploadFile, destino: Path, limite_bytes: int) -> None
             saida.write(bloco)
 
 
+def _resolver_chave_correcao(usuario: dict[str, Any] | None, banco: Banco, agente) -> str | None:
+    """Obtém a chave descriptografada do professor ou valida se há chave padrão no servidor."""
+    if usuario:
+        registro = banco.obter_chave_api(usuario["id"])
+        if registro:
+            try:
+                return seguranca.descriptografar_chave(registro["chave_enc"])
+            except ValueError as exc:
+                raise HTTPException(
+                    422,
+                    "Sua chave salva precisa ser cadastrada novamente em Configurações.",
+                ) from exc
+
+    # Permite execuções com mock em testes ou fallback quando o administrador configurou chave global
+    if getattr(agente, "_llm_injetado", None) is not None:
+        return None
+    if not _agente_sem_chave_padrao and getattr(agente.settings, "google_api_key", None) not in (None, "", _CHAVE_PLACEHOLDER):
+        return None
+
+    if not usuario:
+        raise HTTPException(
+            401,
+            "Entre na sua conta e configure sua chave da API do Gemini em Configurações para corrigir provas.",
+        )
+    raise HTTPException(
+        403,
+        "Você ainda não configurou sua chave da API do Gemini. Acesse Configurações para colar sua chave antes de corrigir.",
+    )
+
+
 @app.post("/api/corrigir")
 def corrigir(
     gabarito: UploadFile = File(...),
@@ -249,6 +406,8 @@ def corrigir(
     agente=Depends(obter_agente),
 ) -> dict[str, Any]:
     # `def` (não async): a chamada ao modelo bloqueia, então o FastAPI a roda numa thread.
+    chave_professor = _resolver_chave_correcao(usuario, banco, agente)
+
     ajustes.pasta_temporaria.mkdir(parents=True, exist_ok=True)
     nome_gabarito = Path(gabarito.filename or "").name
     nome_prova = Path(prova.filename or "").name
@@ -262,7 +421,10 @@ def corrigir(
         _gravar_upload(prova, caminho_prova, limite)
 
         try:
-            resultado = agente.avaliar(caminho_gabarito, caminho_prova)
+            if chave_professor:
+                resultado = agente.avaliar(caminho_gabarito, caminho_prova, api_key=chave_professor)
+            else:
+                resultado = agente.avaliar(caminho_gabarito, caminho_prova)
         except tuple(_ERROS_DE_ENTRADA) as exc:
             raise HTTPException(_ERROS_DE_ENTRADA[type(exc)], str(exc)) from exc
         except ConfiguracaoInvalidaError as exc:
@@ -273,6 +435,17 @@ def corrigir(
             raise HTTPException(502, "O modelo devolveu uma correção inválida. Tente novamente.") from exc
         except Exception as exc:  # falha de rede/cota/modelo — detalhes só no log
             logger.exception("Falha ao corrigir a prova")
+            msg = str(exc).lower()
+            if any(k in msg for k in ("api_key_invalid", "api key not valid", "invalid api key", "401", "403")):
+                raise HTTPException(
+                    422,
+                    "Sua chave da API do Gemini foi recusada pelo Google. Atualize-a em Configurações.",
+                ) from exc
+            if any(k in msg for k in ("429", "quota", "resource_exhausted")):
+                raise HTTPException(
+                    429,
+                    "A cota da sua chave do Gemini foi atingida temporariamente. Aguarde alguns instantes e tente de novo.",
+                ) from exc
             raise HTTPException(502, "Não foi possível concluir a correção agora. Tente novamente em instantes.") from exc
 
     avaliacao = resultado.avaliacao.model_dump(mode="json")

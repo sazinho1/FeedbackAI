@@ -1,8 +1,9 @@
 """
-Senhas, tokens de sessão e proteção contra tentativas em massa.
+Senhas, tokens de sessão, criptografia de chaves de API e proteção contra
+tentativas em massa.
 
-Só usa a biblioteca padrão (hashlib.scrypt, secrets, hmac) para não
-adicionar dependências de criptografia ao projeto.
+Só usa a biblioteca padrão (hashlib, secrets, hmac) para não adicionar
+dependências de criptografia ao projeto.
 """
 
 from __future__ import annotations
@@ -10,11 +11,16 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import logging
+import os
 import re
 import secrets
 import threading
 import time
 from collections import defaultdict, deque
+from pathlib import Path
+
+logger = logging.getLogger("feedbackai.seguranca")
 
 SENHA_MIN = 8
 SENHA_MAX = 128
@@ -23,6 +29,9 @@ SENHA_MAX = 128
 _N, _R, _P = 2**14, 8, 1
 
 _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+_segredo_fallback: bytes | None = None
+_trava_segredo = threading.Lock()
 
 
 def normalizar_email(email: str) -> str:
@@ -70,6 +79,110 @@ def novo_token() -> str:
 def hash_token(token: str) -> str:
     """No banco fica só o hash: um vazamento do arquivo não entrega sessões válidas."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+# ------------------------------------------- criptografia de chaves de terceiros
+
+
+def formato_chave_gemini_valido(chave: str) -> bool:
+    limpa = (chave or "").strip()
+    return 10 <= len(limpa) <= 512 and not any(c.isspace() for c in limpa)
+
+
+def mascarar_chave(chave: str) -> str:
+    limpa = (chave or "").strip()
+    if len(limpa) <= 8:
+        return "••••••••"
+    return f"{limpa[:4]}••••{limpa[-4:]}"
+
+
+def _obter_segredo_mestre(segredo_mestre: str | None = None) -> bytes:
+    bruto = (
+        segredo_mestre
+        or os.getenv("FEEDBACKAI_CHAVE_MESTRA")
+        or os.getenv("SECRET_KEY")
+    )
+    if bruto:
+        return bruto.encode("utf-8")
+
+    global _segredo_fallback
+    with _trava_segredo:
+        if _segredo_fallback is None:
+            caminho = Path("data/.chave_mestra")
+            try:
+                if caminho.is_file():
+                    _segredo_fallback = caminho.read_bytes().strip()
+                else:
+                    caminho.parent.mkdir(parents=True, exist_ok=True)
+                    gerado = secrets.token_urlsafe(48).encode("ascii")
+                    caminho.write_bytes(gerado)
+                    try:
+                        os.chmod(caminho, 0o600)
+                    except OSError:
+                        pass
+                    _segredo_fallback = gerado
+            except OSError:
+                _segredo_fallback = secrets.token_bytes(32)
+            logger.warning(
+                "FEEDBACKAI_CHAVE_MESTRA não definida; usando segredo local em %s. "
+                "Em produção, defina FEEDBACKAI_CHAVE_MESTRA nas variáveis de ambiente.",
+                caminho,
+            )
+        return _segredo_fallback
+
+
+def _chaves_derivadas(segredo_mestre: str | None = None) -> tuple[bytes, bytes]:
+    mestre = _obter_segredo_mestre(segredo_mestre)
+    enc_key = hmac.new(mestre, b"feedbackai:gemini-key:enc:v1", hashlib.sha256).digest()
+    mac_key = hmac.new(mestre, b"feedbackai:gemini-key:mac:v1", hashlib.sha256).digest()
+    return enc_key, mac_key
+
+
+def _fluxo_ctr(enc_key: bytes, nonce: bytes, tamanho: int) -> bytes:
+    blocos = bytearray()
+    contador = 0
+    while len(blocos) < tamanho:
+        bloco = hmac.new(
+            enc_key, nonce + contador.to_bytes(4, "big"), hashlib.sha256
+        ).digest()
+        blocos.extend(bloco)
+        contador += 1
+    return bytes(blocos[:tamanho])
+
+
+def criptografar_chave(chave_plana: str, segredo_mestre: str | None = None) -> str:
+    """Cifra a chave de API usando PRF-CTR + Encrypt-then-MAC (HMAC-SHA256)."""
+    dados = chave_plana.strip().encode("utf-8")
+    enc_key, mac_key = _chaves_derivadas(segredo_mestre)
+    nonce = secrets.token_bytes(16)
+    fluxo = _fluxo_ctr(enc_key, nonce, len(dados))
+    cifrado = bytes(a ^ b for a, b in zip(dados, fluxo))
+    tag = hmac.new(mac_key, b"v1" + nonce + cifrado, hashlib.sha256).digest()
+    token = base64.urlsafe_b64encode(nonce + tag + cifrado).decode("ascii")
+    return f"v1${token}"
+
+
+def descriptografar_chave(armazenado: str, segredo_mestre: str | None = None) -> str:
+    """Valida a integridade (HMAC) e decifra a chave armazenada no banco."""
+    try:
+        versao, payload_b64 = armazenado.split("$", 1)
+        if versao != "v1":
+            raise ValueError("Versão de criptografia desconhecida.")
+        bruto = base64.urlsafe_b64decode(payload_b64)
+        if len(bruto) < 48:
+            raise ValueError("Payload cifrado incompleto.")
+        nonce, tag, cifrado = bruto[:16], bruto[16:48], bruto[48:]
+    except (ValueError, TypeError) as exc:
+        raise ValueError("Formato de chave criptografada inválido.") from exc
+
+    enc_key, mac_key = _chaves_derivadas(segredo_mestre)
+    esperado = hmac.new(mac_key, b"v1" + nonce + cifrado, hashlib.sha256).digest()
+    if not hmac.compare_digest(tag, esperado):
+        raise ValueError("Falha na verificação de integridade da chave criptografada.")
+
+    fluxo = _fluxo_ctr(enc_key, nonce, len(cifrado))
+    plano = bytes(a ^ b for a, b in zip(cifrado, fluxo))
+    return plano.decode("utf-8")
 
 
 class LimitadorLogin:
