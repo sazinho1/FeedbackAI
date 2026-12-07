@@ -6,7 +6,6 @@ feedback individualizado a cada aluno.
 O professor envia **dois arquivos** — o gabarito e a atividade respondida pelo aluno. O agente compara
 os dois e devolve uma **nota de 0 a 100**, a análise de cada questão, os **conteúdos que o aluno deve
 rever** e **sugestões de onde estudar**. O professor lê o resultado e decide o que encaminhar ao aluno.
-
 ---
 
 ## Sumário
@@ -19,9 +18,10 @@ rever** e **sugestões de onde estudar**. O professor lê o resultado e decide o
 6. [Regras de validação e erros](#regras-de-validação-e-erros)
 7. [Configuração](#configuração)
 8. [Instalação e execução](#instalação-e-execução)
-9. [Testes](#testes)
-10. [Limites e o que ainda não existe](#limites-e-o-que-ainda-não-existe)
-11. [Autores](#autores)
+9. [Deploy e persistência de dados](#deploy-e-persistência-de-dados)
+10. [Testes](#testes)
+11. [Limites e o que ainda não existe](#limites-e-o-que-ainda-não-existe)
+12. [Autores](#autores)
 
 ---
 
@@ -61,14 +61,14 @@ Passo a passo dentro do agente (`src/core/agente_correcao.py`):
 
 ### 1. Corrigir uma prova (site)
 
-1. Abra a página inicial.
+1. Abra a página inicial (ou acesse <https://feedbackai-svue.onrender.com>).
 2. Em **Gabarito do professor**, arraste o arquivo ou clique em *Selecionar arquivo*. Faça o mesmo em
    **Prova do aluno**. Aceita **PDF, TXT ou PNG**, até 20 MB cada.
 3. Clique em **Iniciar correção** e aguarde (há um cronômetro e o botão *Cancelar*).
 4. O site abre a tela de resultado.
 
-!!! Dica: quanto mais explicado o gabarito (resolução passo a passo, pesos de cada questão, critérios de
-crédito parcial), melhor a correção. Se não houver pesos, as questões valem o mesmo.
+> **Dica:** quanto mais explicado o gabarito (resolução passo a passo, pesos de cada questão, critérios de
+> crédito parcial), melhor a correção. Se não houver pesos, as questões valem o mesmo.
 
 ### 2. Ler o resultado
 
@@ -86,15 +86,13 @@ Botões: **Copiar feedback** (texto pronto para colar) e **Imprimir ou salvar em
 
 > O professor é quem valida. Leia o feedback antes de encaminhá-lo ao aluno.
 
-### 3. Conta e histórico
+### 3. Conta, configurações e histórico
 
-- Corrigir **não exige login**. Sem login, o resultado só existe na tela.
-- Com uma conta (**Entrar → Criar conta**), cada correção é **salva no histórico** automaticamente.
-  Se você corrigiu antes de entrar, a tela de resultado oferece **Salvar no histórico**.
-- Em **Histórico** há a lista das suas correções (mais novas primeiro), com busca por título ou resumo.
-  Abra uma para rever tudo ou exclua o que não precisa mais.
-- Cada professor só enxerga as próprias correções.
-- Dado o escopo do projeto, os logins não são persistentes e desaparecem após 15 minutos de inatividade do usuário.
+- **Uso sem login:** Corrigir não exige login quando o servidor possui uma `GOOGLE_API_KEY` configurada no ambiente. Sem login, o resultado só existe na sessão atual do navegador.
+- **Conta e chave própria:** Ao criar uma conta (**Entrar → Criar conta**), o professor passa a ter acesso à tela de **Configurações**, onde pode cadastrar e gerenciar sua própria chave da API do Gemini (armazenada de forma criptografada) e salvar suas correções automaticamente no **Histórico**.
+- **Histórico:** Lista das suas correções (mais novas primeiro), com busca por título ou resumo. Abra uma para rever tudo ou exclua o que não precisa mais. Se você corrigiu antes de entrar, a tela de resultado oferece **Salvar no histórico**.
+- **Isolamento:** Cada professor só enxerga as próprias correções e a própria chave.
+- **Página de Ajuda:** O site conta com uma seção dedicada de **Ajuda**, explicando passo a passo como preparar arquivos, obter a chave do Gemini e interpretar os resultados.
 
 ### 4. Linha de comando
 
@@ -118,6 +116,7 @@ Rotas em `/api` (documentação interativa em `/api/docs`):
 | `POST /api/corrigir` | `multipart` com `gabarito` e `prova` (e `titulo`, opcional). Com `Authorization: Bearer <token>`, salva no histórico |
 | `POST /api/auth/registro` · `POST /api/auth/login` | Criam a conta / entram. Devolvem o `token` |
 | `GET /api/auth/me` · `POST /api/auth/logout` | Quem sou eu / sair |
+| `GET /api/configuracoes` · `PUT /api/configuracoes` · `DELETE /api/configuracoes/chave-api` | Consulta, salva ou remove a chave de API individual do professor |
 | `GET /api/historico` | Lista as correções do usuário |
 | `GET /api/historico/{id}` · `DELETE /api/historico/{id}` | Abre / exclui uma correção |
 | `POST /api/historico` | Salva uma correção feita antes do login |
@@ -176,11 +175,11 @@ Regras de saída (definidas no prompt e conferidas em código):
 │   ├── utils/           validacao.py         → regras de negócio em código
 │   ├── feedbackai/      config.py, cli.py    → configurações (.env) e linha de comando
 │   └── api/             main.py              → rotas FastAPI e entrega do site
-│                        banco.py             → SQLite: contas, sessões, histórico
-│                        seguranca.py         → senhas, tokens, limite de tentativas
+│                        banco.py             → SQLite: contas, sessões, chaves e histórico
+│                        seguranca.py         → senhas, tokens, criptografia, limite de tentativas
 │                        ajustes.py           → ajustes do servidor (banco, CORS, sessão)
 ├── web/                 index.html · resultado.html · historico.html · login.html
-│                        style.css · script.js
+│                        configuracoes.html · ajuda.html · style.css · script.js
 ├── data/                examples/ (provas de exemplo) · uploads/ (temporário) · feedbackai.db
 └── tests/
 ```
@@ -196,8 +195,9 @@ Regras de saída (definidas no prompt e conferidas em código):
 | `utils/validacao` | Arquivos idênticos, nota fora de 0–100, coerência da saída | Regras do prompt também são checadas em código |
 | `feedbackai/config` | Lê o `.env` e valida na inicialização | Evita valores soltos pelo código |
 | `api/main` | Camada HTTP: recebe os arquivos, chama o agente, traduz erros em respostas | Não tem regra de correção |
-| `api/banco` | Toda consulta de histórico filtra por usuário | Um professor nunca acessa a correção de outro |
-| `web/script.js` | Upload, chamada à API, resultado, login e histórico | Um único arquivo; cada página declara `data-page` |
+| `api/banco` | Toda consulta de histórico e configurações filtra por usuário | Um professor nunca acessa dados de outro |
+| `api/seguranca` | Hash de senhas, tokens de sessão e criptografia das chaves de API | Protege credenciais armazenadas no SQLite |
+| `web/script.js` | Upload, chamada à API, resultado, login, configurações, ajuda e histórico | Um único arquivo; cada página declara `data-page` |
 
 Decisões de projeto:
 
@@ -217,8 +217,8 @@ Decisões de projeto:
 | Arquivo não encontrado | 400 |
 | Arquivo ilegível, ou gabarito e prova idênticos | 422 |
 | Falha ou resposta inválida do modelo | 502 (detalhes só no log do servidor) |
-| Chave do modelo não configurada | 503 |
-| Histórico/conta sem login ou sessão vencida | 401 |
+| Chave do modelo não configurada (nem no `.env` nem na conta) | 503 |
+| Histórico/conta/configurações sem login ou sessão vencida | 401 |
 | Muitas tentativas de login erradas | 429 |
 
 **Avisos de consistência** (não interrompem a correção):
@@ -233,11 +233,12 @@ Copie `.env.example` para `.env`:
 
 | Variável | Para quê | Padrão |
 |---|---|---|
-| `GOOGLE_API_KEY` | Chave da API do Gemini (**obrigatória**) | — |
+| `GOOGLE_API_KEY` | Chave padrão da API do Gemini no servidor (opcional se os usuários cadastrarem chaves próprias) | — |
 | `FEEDBACKAI_MODEL` | Modelo usado | `gemini-3.5-flash` |
 | `FEEDBACKAI_TEMPERATURE` | Temperatura do modelo | `0.0` |
 | `FEEDBACKAI_DB_PATH` | Arquivo do banco SQLite | `data/feedbackai.db` |
-| `FEEDBACKAI_SESSAO_DIAS` | Validade do login | `30` |
+| `FEEDBACKAI_SESSAO_DIAS` | Validade do token de login no banco | `30` |
+| `FEEDBACKAI_CHAVE_MESTRA` | Segredo usado para criptografar as chaves de API salvas pelos professores | derivada automaticamente se omitida |
 | `FEEDBACKAI_CORS_ORIGINS` | Só se o site ficar em outro endereço que a API | vazio |
 
 Limites do agente (timeout de 60 s, 2 tentativas, 20 MB por arquivo) ficam em `src/feedbackai/config.py`.
@@ -249,11 +250,20 @@ Requisitos: Python 3.13+ e [uv](https://docs.astral.sh/uv/).
 ```bash
 uv sync
 cp .env.example .env     
-# preencha GOOGLE_API_KEY, no .env, com sua respectiva chave (pode ser adiquirida em "https://aistudio.google.com -> Get API Key")
+# preencha GOOGLE_API_KEY, no .env, com sua respectiva chave (pode ser adquirida em "https://aistudio.google.com -> Get API Key")
 uv run uvicorn api.main:app --reload --app-dir src
 ```
 
 Abra <http://localhost:8000>. O mesmo processo serve o site e a API.
+
+## Deploy e persistência de dados
+
+A aplicação atualmente (07/12/2026) está hospedada no **Render** (<https://feedbackai-svue.onrender.com>) utilizando um *Web Service* gratuito:
+
+- **Hibernação (*spin-down*) após 15 minutos:** No plano gratuito do Render, serviços web entram em modo de espera após **15 minutos sem tráfego**. A primeira requisição após a hibernação leva cerca de 1 minuto para reativar o servidor.
+- **Disco efêmero (perda do SQLite):** O sistema de arquivos de instâncias gratuitas no Render é **efêmero**. Sempre que o serviço hiberna (após 15 minutos de inatividade), reinicia ou passa por um novo *deploy*, o arquivo local `data/feedbackai.db` é descartado. Consequentemente, **contas criadas, sessões ativas, chaves salvas e o histórico de correções são apagados** a cada ciclo de hibernação ou reinicialização.
+- **Validade da sessão:** Em ambiente local ou com disco persistente, o login permanece válido por **30 dias** (`FEEDBACKAI_SESSAO_DIAS=30`). No deploy gratuito atual, a sessão expira na prática sempre que o servidor hiberna por inatividade.
+- **Chave da API no Render:** A variável de ambiente `GOOGLE_API_KEY` pode ser configurada diretamente no painel *Environment* do Render como chave padrão do serviço, enquanto professores logados também podem inserir sua própria chave na tela de **Configurações**.
 
 ## Testes
 
@@ -266,7 +276,7 @@ uv run pytest
 | `test_schemas.py` | Formato de saída e limites da nota |
 | `test_file_loader.py` | Leitura e validação dos arquivos |
 | `test_validacao.py` | Regras de negócio e avisos |
-| `test_seguranca.py`, `test_banco.py` | Senhas, sessões e isolamento do histórico |
+| `test_seguranca.py`, `test_banco.py` | Senhas, sessões, criptografia de chaves e isolamento do histórico |
 | `test_api.py` | Rotas da API com agente falso |
 
 `tests/test_agente_correcao.py` é um script manual que chama o modelo de verdade
@@ -281,9 +291,10 @@ uv run pytest
   implementado**.
 - **Sem aprovar, editar ou enviar ao aluno.** A validação é feita pelo professor lendo o resultado; o
   sistema não tem fluxo de aprovação nem entrega ao aluno.
+- **Persistência no ambiente de demonstração:** No deploy gratuito atual, os dados no SQLite são perdidos após 15 minutos de inatividade.
 - **Formatos:** apenas PDF, TXT e PNG.
 
-Mais detalhes em `FeedbackAI_Documentacao.docx`.
+Mais detalhes na documentação completa do projeto (`FeedbackAI_Documentacao_V2.docx`).
 
 ## Autores
 
