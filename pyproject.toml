@@ -4,16 +4,24 @@ version = "0.1.0"
 description = "AGENTE CORRETOR DE PROVAS"
 readme = "README.md"
 authors = [
-    { name = "Gabriel Sá", email = "gabrielsns2016@gmail.com" }
+    { name = "Gabriel Sá", email = "dev.gabrielnogueira@gmail.com" }
 ]
 requires-python = ">=3.13"
 dependencies = [
     "dotenv>=0.9.9",
+    "fastapi>=0.115",
+    "python-multipart>=0.0.20",
+    "uvicorn[standard]>=0.30",
     "langchain>=1.4.1",
     "langchain-google>=0.1.1",
     "langchain-google-genai>=4.4.0",
     "pydantic>=2.13.5",
     "pytest>=9.1.1",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.27",
 ]
 
 [project.scripts]

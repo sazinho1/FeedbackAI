@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Ajuda · FeedbackAÍ</title>
+
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js" defer></script>
+
+    <!-- Ícones -->
+    <link rel="stylesheet"
+          href="[https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css](https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css)">
+</head>
+
+<body data-page="ajuda">
+
+    <div class="app">
+
+        <!-- SIDEBAR -->
+        <aside class="sidebar">
+
+            <div class="logo">
+                <div class="logo-icon">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                </div>
+
+                <span>Feedback<span class="logo-highlight">AÍ</span></span>
+            </div>
+
+            <button type="button" class="new-correction" data-action="nova">
+                <i class="fa-solid fa-plus"></i>
+                Nova correção
+            </button>
+
+            <nav class="menu">
+
+                <p class="menu-title">MENU</p>
+
+                <a href="index.html" class="menu-item">
+                    <i class="fa-solid fa-house"></i>
+                    Início
+                </a>
+
+                <a href="historico.html" class="menu-item">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    Histórico
+                </a>
+
+            </nav>
+
+            <div class="sidebar-bottom">
+
+                <a href="ajuda.html" class="menu-item active" aria-current="page">
+                    <i class="fa-solid fa-circle-question"></i>
+                    Ajuda
+                </a>
+
+                <a href="configuracoes.html" class="menu-item">
+                    <i class="fa-solid fa-gear"></i>
+                    Configurações
+                </a>
+
+                <div class="user" data-user>
+
+                    <div class="user-avatar" data-user-avatar>
+                        P
+                    </div>
+
+                    <div class="user-info">
+                        <strong data-user-name>Professor</strong>
+                        <span data-user-role>Área do professor</span>
+                    </div>
+
+                    <button type="button" class="user-menu-button" data-account-menu
+                            aria-label="Menu da conta" aria-haspopup="menu">
+                        <i class="fa-solid fa-ellipsis"></i>
+                    </button>
+
+                </div>
+
+            </div>
+
+        </aside>
+
+
+        <!-- CONTEÚDO PRINCIPAL -->
+        <main class="main">
+
+            <header class="topbar">
+
+                <div>
+                    <span class="breadcrumb" data-breadcrumb>Ajuda</span>
+                </div>
+
+                <nav class="mobile-nav" aria-label="Principal">
+                    <a href="index.html">Início</a>
+                    <a href="historico.html">Histórico</a>
+                    <a href="configuracoes.html">Configurações</a>
+                    <a href="ajuda.html" aria-current="page">Ajuda</a>
+                </nav>
+
+                <button type="button" class="profile-button" data-account-menu
+                        aria-label="Conta" aria-haspopup="menu">
+                    <i class="fa-regular fa-user"></i>
+                </button>
+
+            </header>
+
+
+            <section class="content">
+
+                <div class="page-title">
+                    <div>
+                        <h1>Como criar sua chave do Gemini</h1>
+                        <p>
+                            Cada professor utiliza sua própria chave gratuita do Google AI Studio.
+                            O processo leva menos de 2 minutos e não exige cartão de crédito.
+                        </p>
+                    </div>
+
+                    <a href="configuracoes.html" class="btn">
+                        <i class="fa-solid fa-key"></i>
+                        Ir para Configurações
+                    </a>
+                </div>
+
+                <div class="steps-grid">
+
+                    <article class="card step-card">
+                        <div class="step-badge">1</div>
+                        <div>
+                            <h2>Acesse o Google AI Studio</h2>
+                            <p>
+                                Abra o portal oficial do Google para desenvolvedores e entre com uma conta Google
+                                (preferencialmente pessoal <code>@gmail.com</code>, pois contas institucionais de escolas
+                                às vezes bloqueiam o acesso).
+                            </p>
+                            <div class="step-actions">
+                                <a href="[https://aistudio.google.com/apikey](https://aistudio.google.com/apikey)"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   class="btn btn-ghost btn-sm">
+                                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                                    Abrir Google AI Studio
+                                </a>
+                            </div>
+                        </div>
+                    </article>
+
+                    <article class="card step-card">
+                        <div class="step-badge">2</div>
+                        <div>
+                            <h2>Gere uma nova chave de API</h2>
+                            <p>
+                                Na tela de chaves, clique no botão <strong>Create API key</strong> (Criar chave de API).
+                                Se solicitado, escolha criar a chave em um novo projeto padrão e aguarde alguns segundos.
+                            </p>
+                            <p class="step-note">
+                                <i class="fa-solid fa-circle-info"></i>
+                                Copie o código completo da chave gerada clicando no ícone de cópia ao lado dela.
+                            </p>
+                        </div>
+                    </article>
+
+                    <article class="card step-card">
+                        <div class="step-badge">3</div>
+                        <div>
+                            <h2>Cole e valide no FeedbackAÍ</h2>
+                            <p>
+                                Copie a chave gerada, abra a aba <strong>Configurações</strong> aqui no FeedbackAÍ,
+                                cole o código no campo indicado e clique em <strong>Salvar chave</strong>.
+                                O sistema testa automaticamente se a conexão com o Gemini está funcionando.
+                            </p>
+                            <div class="step-actions">
+                                <a href="configuracoes.html" class="btn btn-sm">
+                                    <i class="fa-solid fa-gear"></i>
+                                    Colar minha chave agora
+                                </a>
+                            </div>
+                        </div>
+                    </article>
+
+                    <article class="card step-card">
+                        <div class="step-badge">4</div>
+                        <div>
+                            <h2>Envie o gabarito e a prova</h2>
+                            <p>
+                                Com a chave ativa, volte para <strong>Início</strong>, anexe o gabarito e a prova
+                                do aluno (PDF, TXT ou PNG) e clique em <strong>Iniciar correção</strong>.
+                            </p>
+                        </div>
+                    </article>
+
+                </div>
+
+                <div class="section-title">
+                    <h2>Perguntas frequentes</h2>
+                </div>
+
+                <div class="items">
+
+                    <details class="card faq-item" open>
+                        <summary>
+                            <span class="item-name">A chave do Google AI Studio é gratuita?</span>
+                            <i class="fa-solid fa-chevron-down chevron" aria-hidden="true"></i>
+                        </summary>
+                        <div class="faq-body">
+                            <p>
+                                Sim. O Google AI Studio oferece um plano gratuito (<em>Free Tier</em>) com cota diária
+                                suficiente para corrigir dezenas de atividades por dia sem cadastrar cartão de crédito.
+                                Como cada professor usa a própria chave, a cota de um docente não afeta os demais.
+                            </p>
+                        </div>
+                    </details>
+
+                    <details class="card faq-item">
+                        <summary>
+                            <span class="item-name">Como minha chave é protegida no servidor?</span>
+                            <i class="fa-solid fa-chevron-down chevron" aria-hidden="true"></i>
+                        </summary>
+                        <div class="faq-body">
+                            <p>
+                                Antes de ser gravada no banco de dados, sua chave é criptografada no servidor.
+                                Depois de salva, ela nunca volta a ser exibida por completo na tela (mostramos apenas
+                                os primeiros e últimos caracteres para identificação) e você pode removê-la ou
+                                substituí-la a qualquer momento em <strong>Configurações</strong>.
+                            </p>
+                        </div>
+                    </details>
+
+                    <details class="card faq-item">
+                        <summary>
+                            <span class="item-name">O que fazer se aparecer erro de cota ou chave inválida?</span>
+                            <i class="fa-solid fa-chevron-down chevron" aria-hidden="true"></i>
+                        </summary>
+                        <div class="faq-body">
+                            <p>
+                                Se a mensagem indicar chave inválida, verifique se não ficaram espaços extras ao copiar
+                                ou gere uma nova chave no Google AI Studio. Se indicar limite de cota temporário,
+                                aguarde alguns minutos antes de enviar a próxima prova.
+                            </p>
+                        </div>
+                    </details>
+
+                </div>
+
+            </section>
+
+        </main>
+
+    </div>
+
+</body>
+</html>

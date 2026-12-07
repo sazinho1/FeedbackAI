@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Histórico · FeedbackAÍ</title>
+
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js" defer></script>
+
+    <!-- Ícones -->
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body data-page="historico">
+
+    <div class="app">
+
+        <!-- SIDEBAR -->
+        <aside class="sidebar">
+
+            <div class="logo">
+                <div class="logo-icon">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                </div>
+
+                <span>Feedback<span class="logo-highlight">AÍ</span></span>
+            </div>
+
+            <button type="button" class="new-correction" data-action="nova">
+                <i class="fa-solid fa-plus"></i>
+                Nova correção
+            </button>
+
+            <nav class="menu">
+
+                <p class="menu-title">MENU</p>
+
+                <a href="index.html" class="menu-item">
+                    <i class="fa-solid fa-house"></i>
+                    Início
+                </a>
+
+                <a href="historico.html" class="menu-item active" aria-current="page">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    Histórico
+                </a>
+
+            </nav>
+
+            <div class="sidebar-bottom">
+
+                <a href="ajuda.html" class="menu-item">
+                    <i class="fa-solid fa-circle-question"></i>
+                    Ajuda
+                </a>
+
+                <a href="configuracoes.html" class="menu-item">
+                    <i class="fa-solid fa-gear"></i>
+                    Configurações
+                </a>
+
+                <div class="user" data-user>
+
+                    <div class="user-avatar" data-user-avatar>
+                        P
+                    </div>
+
+                    <div class="user-info">
+                        <strong data-user-name>Professor</strong>
+                        <span data-user-role>Área do professor</span>
+                    </div>
+
+                    <button type="button" class="user-menu-button" data-account-menu
+                            aria-label="Menu da conta" aria-haspopup="menu">
+                        <i class="fa-solid fa-ellipsis"></i>
+                    </button>
+
+                </div>
+
+            </div>
+
+        </aside>
+
+
+        <!-- CONTEÚDO PRINCIPAL -->
+        <main class="main">
+
+            <header class="topbar">
+
+                <div>
+                    <span class="breadcrumb" data-breadcrumb>Histórico</span>
+                </div>
+
+                <nav class="mobile-nav" aria-label="Principal">
+                    <a href="index.html">Início</a>
+                    <a href="historico.html">Histórico</a>
+                </nav>
+
+                <button type="button" class="profile-button" data-account-menu
+                        aria-label="Conta" aria-haspopup="menu">
+                    <i class="fa-regular fa-user"></i>
+                </button>
+
+            </header>
+
+            <section class="content">
+
+                <div class="page-title">
+                    <div>
+                        <h1>Histórico de correções</h1>
+                        <p>Abra uma correção antiga para rever a nota e o feedback de cada questão.</p>
+                    </div>
+
+                    <div class="field search-field">
+                        <label for="busca">Buscar por título ou resumo</label>
+                        <input id="busca" type="search" autocomplete="off">
+                    </div>
+                </div>
+
+                <div id="historico" aria-live="polite"></div>
+
+            </section>
+
+        </main>
+
+    </div>
+
+</body>
+</html>
