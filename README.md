@@ -3,9 +3,6 @@
 Agente de IA que ajuda **professores** a corrigir atividades (provas, listas de exercícios) e a dar
 feedback individualizado a cada aluno.
 
-O professor envia **dois arquivos** — o gabarito e a atividade respondida pelo aluno. O agente compara
-os dois e devolve uma **nota de 0 a 100**, a análise de cada questão, os **conteúdos que o aluno deve
-rever** e **sugestões de onde estudar**. O professor lê o resultado e decide o que encaminhar ao aluno.
 ---
 
 ## Sumário
