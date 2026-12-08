@@ -92,19 +92,17 @@ def obter_agente():
             from core.agente_correcao import AgenteCorrecao
             from feedbackai.config import carregar_configuracoes
 
+            if not (os.getenv("GOOGLE_API_KEY") or "").strip():
+                os.environ["GOOGLE_API_KEY"] = _CHAVE_PLACEHOLDER
+                _agente_sem_chave_padrao = True
+
             try:
                 settings = carregar_configuracoes()
-            except ConfiguracaoInvalidaError:
-                # Servidor operando exclusivamente com chaves individuais dos professores
-                os.environ.setdefault("GOOGLE_API_KEY", _CHAVE_PLACEHOLDER)
-                try:
-                    settings = carregar_configuracoes()
-                    _agente_sem_chave_padrao = True
-                except ConfiguracaoInvalidaError as exc:
-                    logger.error("Configuração inválida do agente: %s", exc)
-                    raise HTTPException(
-                        503, "O serviço de correção não está configurado no servidor. Avise o administrador."
-                    ) from exc
+            except ConfiguracaoInvalidaError as exc:
+                logger.error("Configuração inválida do agente: %s", exc)
+                raise HTTPException(
+                    503, "O serviço de correção não está configurado no servidor. Avise o administrador."
+                ) from exc
 
             if getattr(settings, "google_api_key", None) == _CHAVE_PLACEHOLDER:
                 _agente_sem_chave_padrao = True
@@ -290,17 +288,17 @@ def salvar_chave_api(
     dados: ChaveApiIn,
     usuario: dict[str, Any] = Depends(usuario_logado),
     banco: Banco = Depends(obter_banco),
-    agente=Depends(obter_agente),
 ) -> dict[str, Any]:
     chave = dados.api_key.strip()
     if not seguranca.formato_chave_gemini_valido(chave):
         raise HTTPException(
             422,
-            "Formato de chave inválido. As chaves do Google Gemini começam com 'AIza' e não contêm espaços.",
+            "Formato de chave inválido. Cole a chave completa sem espaços ou quebras de linha.",
         )
 
     if dados.testar_antes:
-        ok, mensagem = validar_chave_gemini(chave, model_name=agente.settings.model_name)
+        modelo = (os.getenv("FEEDBACKAI_MODEL") or "gemini-3.5-flash").strip()
+        ok, mensagem = validar_chave_gemini(chave, model_name=modelo)
         if not ok:
             raise HTTPException(422, mensagem)
 
@@ -319,12 +317,14 @@ def testar_chave_api(
     dados: TestarChaveApiIn,
     usuario: dict[str, Any] = Depends(usuario_logado),
     banco: Banco = Depends(obter_banco),
-    agente=Depends(obter_agente),
 ) -> dict[str, Any]:
     chave = (dados.api_key or "").strip()
     if chave:
         if not seguranca.formato_chave_gemini_valido(chave):
-            raise HTTPException(422, "Formato de chave inválido. As chaves do Google Gemini começam com 'AIza'.")
+            raise HTTPException(
+                422,
+                "Formato de chave inválido. Cole a chave completa sem espaços ou quebras de linha.",
+            )
     else:
         registro = banco.obter_chave_api(usuario["id"])
         if not registro:
@@ -334,7 +334,8 @@ def testar_chave_api(
         except ValueError as exc:
             raise HTTPException(422, "Não foi possível decifrar a chave salva. Cadastre-a novamente.") from exc
 
-    ok, mensagem = validar_chave_gemini(chave, model_name=agente.settings.model_name)
+    modelo = (os.getenv("FEEDBACKAI_MODEL") or "gemini-3.5-flash").strip()
+    ok, mensagem = validar_chave_gemini(chave, model_name=modelo)
     if not ok:
         raise HTTPException(422, mensagem)
     return {"valida": True, "mensagem": mensagem}
